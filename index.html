@@ -1,0 +1,1903 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Objection Handler — RU / FR / EN</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          boxShadow: {
+            'soft': '0 4px 20px -2px rgba(15, 23, 42, 0.05), 0 2px 6px -1px rgba(15, 23, 42, 0.03)',
+            'card': '0 10px 30px -5px rgba(15, 23, 42, 0.06), 0 4px 12px -2px rgba(15, 23, 42, 0.03)',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    @keyframes fadeSlideUp {
+      from {
+        opacity: 0;
+        transform: translateY(14px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .animate-result {
+      animation: fadeSlideUp 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Кастомный скроллбар */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-blue-100 selection:text-blue-900">
+
+  <!-- Уведомление (Toast) вместо alert() -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 pointer-events-none transition-all duration-300 flex items-center gap-2.5 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl text-sm font-medium">
+    <span id="toast-icon" class="flex items-center justify-center w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400">
+      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path>
+      </svg>
+    </span>
+    <span id="toast-message">Скопировано в буфер обмена!</span>
+  </div>
+
+  <!-- Верхняя навигационная панель -->
+  <header class="bg-white border-b border-slate-200/80 sticky top-0 z-30 backdrop-blur-md bg-white/95">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-sky-500 flex items-center justify-center text-white shadow-sm shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"></path>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 id="ui-app-title" class="text-sm sm:text-lg font-bold tracking-tight text-slate-900 leading-tight truncate">
+            AI-помощник при возражениях
+          </h1>
+          <p id="ui-app-subtitle" class="text-xs text-slate-500 hidden md:block truncate">
+            Мгновенная диагностика, стратегия и скрипты отработки для отдела продаж
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+        <!-- Переключатель языков RU / FR / EN -->
+        <div class="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/80" role="group" aria-label="Language switcher">
+          <button type="button" data-lang="ru" class="lang-btn px-2.5 py-1 rounded-lg text-xs font-bold transition-all">RU</button>
+          <button type="button" data-lang="fr" class="lang-btn px-2.5 py-1 rounded-lg text-xs font-bold transition-all">FR</button>
+          <button type="button" data-lang="en" class="lang-btn px-2.5 py-1 rounded-lg text-xs font-bold transition-all">EN</button>
+        </div>
+
+        <!-- Кнопка раскрытия/сворачивания настроек ИИ -->
+        <button
+          type="button"
+          id="toggle-ai-bar-btn"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all bg-sky-50 text-sky-700 border-sky-200 hover:bg-sky-100"
+        >
+          <span id="ai-status-dot" class="w-2 h-2 rounded-full bg-amber-500"></span>
+          <span id="ui-ai-bar-toggle-label" class="hidden sm:inline">ИИ и API-ключ</span>
+          <svg id="ai-bar-chevron" class="w-3.5 h-3.5 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Панель выбора ИИ-платформы и ввода API-ключа (BYOK + Demo Mode) -->
+  <section id="ai-config-drawer" class="bg-gradient-to-b from-sky-50/90 to-white border-b border-slate-200/90 transition-all">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+      <div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft p-4 sm:p-5">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-3.5 mb-3.5 border-b border-slate-100">
+          <div class="flex items-start sm:items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"></path>
+              </svg>
+            </div>
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 id="ui-byok-title" class="text-sm font-bold text-slate-900">Настройка ИИ-платформы (BYOK)</h2>
+                <span id="key-storage-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                  <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path>
+                  </svg>
+                  <span id="ui-key-badge-text">Ключ хранится только в вашем браузере</span>
+                </span>
+              </div>
+              <p id="ui-byok-subtitle" class="text-xs text-slate-500 mt-0.5">
+                Выберите провайдера ИИ и вставьте свой API-ключ или включите Демо-режим для проверки без ключа.
+              </p>
+            </div>
+          </div>
+
+          <!-- Переключатель Демо-режима -->
+          <label class="inline-flex items-center gap-2.5 cursor-pointer select-none bg-slate-50 hover:bg-slate-100 border border-slate-200/90 px-3.5 py-2 rounded-xl transition-colors self-start lg:self-auto">
+            <input type="checkbox" id="demo-mode-toggle" class="sr-only peer" />
+            <div class="w-9 h-5 bg-slate-300 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-500/30 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all relative peer-checked:bg-blue-600"></div>
+            <span id="ui-demo-label" class="text-xs font-semibold text-slate-700">Демо-режим (без ключа)</span>
+          </label>
+        </div>
+
+        <!-- Поля выбора платформы, модели и ключа -->
+        <div id="provider-fields-grid" class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+          <!-- Выбор платформы ИИ -->
+          <div class="md:col-span-4">
+            <label for="ai-provider-select" id="ui-provider-label" class="block text-xs font-semibold text-slate-600 mb-1">
+              Платформа ИИ
+            </label>
+            <select
+              id="ai-provider-select"
+              class="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs sm:text-sm font-medium text-slate-900 focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 outline-none transition-all"
+            >
+              <option value="gemini">Google Gemini (gemini-2.5-flash)</option>
+              <option value="openai">OpenAI (gpt-4o-mini)</option>
+              <option value="openrouter">OpenRouter (gemini-2.5-flash / llama-3.3)</option>
+              <option value="anthropic">Anthropic Claude (claude-3-5-sonnet)</option>
+            </select>
+          </div>
+
+          <!-- Поле ввода API-ключа -->
+          <div class="md:col-span-5">
+            <div class="flex items-center justify-between mb-1">
+              <label for="api-key-input" id="ui-apikey-label" class="block text-xs font-semibold text-slate-600">
+                Ваш API-ключ
+              </label>
+              <a
+                id="provider-key-link"
+                href="https://aistudio.google.com/apikey"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-[11px] font-semibold text-blue-600 hover:text-blue-800 hover:underline inline-flex items-center gap-1"
+              >
+                <span id="ui-get-key-text">Получить ключ Google AI Studio</span>
+                <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path>
+                </svg>
+              </a>
+            </div>
+            <div class="relative flex items-center">
+              <input
+                type="password"
+                id="api-key-input"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="AIzaSy..."
+                class="w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-3.5 pr-16 py-2.5 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 outline-none transition-all font-mono"
+              />
+              <button
+                type="button"
+                id="toggle-key-visibility"
+                class="absolute right-2 px-2 py-1 text-[11px] font-semibold text-slate-500 hover:text-slate-800 bg-white border border-slate-200 rounded-lg transition-colors"
+              >
+                👁
+              </button>
+            </div>
+          </div>
+
+          <!-- Кнопка проверки соединения -->
+          <div class="md:col-span-3 flex gap-2">
+            <button
+              type="button"
+              id="test-connection-btn"
+              class="w-full py-2.5 px-3.5 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900 hover:bg-slate-800 text-white transition-all flex items-center justify-center gap-2 disabled:opacity-50 active:scale-[0.99]"
+            >
+              <span id="test-conn-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+              <span id="ui-test-conn-text">Проверить ключ</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Основной контент -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+    
+    <!-- Заголовок для мобильных -->
+    <div class="md:hidden mb-5">
+      <p id="ui-mobile-subtitle" class="text-sm text-slate-600 leading-relaxed">
+        Введите фразу клиента, чтобы мгновенно получить тип возражения, стратегию, интонацию и 4 готовых ответа для звонка или переписки.
+      </p>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+      
+      <!-- Левая колонка: Форма ввода и история (5 колонок на десктопе) -->
+      <div class="lg:col-span-5 space-y-6">
+        
+        <!-- Карточка ввода данных -->
+        <section class="bg-white rounded-2xl border border-slate-200/90 shadow-soft p-5 sm:p-6">
+          <form id="objection-form" class="space-y-5">
+            
+            <!-- 1. Дополнительный контекст -->
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label for="context-input" id="ui-context-label" class="block text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Ниша, продукт или средний чек (опционально)
+                </label>
+                <button type="button" id="clear-context-btn" class="text-xs text-slate-400 hover:text-slate-600 hidden transition-colors">
+                  Очистить
+                </button>
+              </div>
+              <div class="relative">
+                <input
+                  type="text"
+                  id="context-input"
+                  placeholder="Например: B2B SaaS для склада, чек 150 000 ₽"
+                  class="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 outline-none transition-all"
+                />
+              </div>
+            </div>
+
+            <!-- 2. Быстрые пресеты -->
+            <div>
+              <span id="ui-presets-label" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
+                Быстрые пресеты возражений
+              </span>
+              <div id="presets-container" class="flex flex-wrap gap-1.5">
+                <!-- Пресеты рендерятся динамически на выбранном языке -->
+              </div>
+            </div>
+
+            <!-- 3. Основное текстовое поле возражения -->
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label for="objection-input" class="block text-sm font-semibold text-slate-800">
+                  <span id="ui-objection-label">Введите возражение клиента</span> <span class="text-rose-500">*</span>
+                </label>
+                <button type="button" id="clear-objection-btn" class="text-xs text-slate-400 hover:text-slate-600 hidden transition-colors">
+                  Очистить
+                </button>
+              </div>
+              <textarea
+                id="objection-input"
+                rows="4"
+                required
+                placeholder='Например: "Слишком дорого, у конкурентов такое же решение в два раза дешевле"'
+                class="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm sm:text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 outline-none transition-all resize-y"
+              ></textarea>
+              <p class="mt-1.5 text-xs text-slate-400 flex items-center justify-between">
+                <span id="ui-shortcut-hint">Нажмите <kbd class="px-1.5 py-0.5 text-[11px] font-sans bg-slate-100 border border-slate-200 rounded">Ctrl + Enter</kbd> для отправки</span>
+                <span id="char-count">0 симв.</span>
+              </p>
+            </div>
+
+            <!-- Сообщение об ошибке валидации/API -->
+            <div id="error-banner" class="hidden rounded-xl bg-rose-50 border border-rose-200 p-3.5 text-xs sm:text-sm text-rose-700 flex items-start gap-2.5">
+              <svg class="w-5 h-5 text-rose-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+              </svg>
+              <span id="error-text">Произошла ошибка. Попробуйте ещё раз.</span>
+            </div>
+
+            <!-- 4. Кнопка генерации -->
+            <button
+              type="submit"
+              id="generate-btn"
+              class="w-full py-3.5 px-5 rounded-xl font-semibold text-sm sm:text-base text-white bg-gradient-to-r from-blue-600 to-sky-600 hover:from-blue-700 hover:to-sky-700 focus:ring-4 focus:ring-blue-500/25 shadow-md shadow-blue-600/15 transition-all flex items-center justify-center gap-2.5 disabled:opacity-65 disabled:cursor-not-allowed active:scale-[0.99]"
+            >
+              <svg id="btn-icon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+              </svg>
+              <svg id="btn-spinner" class="hidden animate-spin w-5 h-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+              </svg>
+              <span id="btn-text">Сгенерировать ответы</span>
+            </button>
+          </form>
+        </section>
+
+        <!-- Блок истории последних 5 запросов -->
+        <section id="history-section" class="bg-white rounded-2xl border border-slate-200/90 shadow-soft p-5 hidden">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+              <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+              </svg>
+              <span id="ui-history-title">Недавние разборы (до 5)</span>
+            </h2>
+            <button type="button" id="clear-history-btn" class="text-xs text-slate-400 hover:text-rose-600 transition-colors">
+              Очистить
+            </button>
+          </div>
+          <div id="history-list" class="space-y-2">
+            <!-- Элементы истории рендерятся динамически -->
+          </div>
+        </section>
+
+      </div>
+
+      <!-- Правая колонка: Результаты разбора (7 колонок на десктопе) -->
+      <div class="lg:col-span-7">
+        
+        <!-- Пустое состояние (до первой генерации) -->
+        <div id="empty-state" class="bg-white rounded-2xl border border-dashed border-slate-300 p-8 sm:p-12 text-center flex flex-col items-center justify-center min-h-[420px]">
+          <div class="w-16 h-16 rounded-2xl bg-sky-50 text-blue-600 flex items-center justify-center mb-4 border border-sky-100">
+            <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path>
+            </svg>
+          </div>
+          <h3 id="ui-empty-title" class="text-lg font-bold text-slate-900 mb-2">Готов к разбору возражения</h3>
+          <p id="ui-empty-desc" class="text-sm text-slate-500 max-w-md leading-relaxed mb-6">
+            Выберите один из популярных шаблонов слева или вставьте реальное сообщение клиента, чтобы получить стратегию отработки, интонацию и 4 готовых формулировки.
+          </p>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full max-w-lg text-left">
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+              <div id="ui-empty-step1-title" class="text-xs font-semibold text-blue-600 mb-0.5">1. Диагностика</div>
+              <div id="ui-empty-step1-desc" class="text-xs text-slate-500">Тип возражения и скрытая эмоция</div>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+              <div id="ui-empty-step2-title" class="text-xs font-semibold text-emerald-600 mb-0.5">2. 4 ответа</div>
+              <div id="ui-empty-step2-desc" class="text-xs text-slate-500">Для звонка и для мессенджеров</div>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+              <div id="ui-empty-step3-title" class="text-xs font-semibold text-indigo-600 mb-0.5">3. Дожим</div>
+              <div id="ui-empty-step3-desc" class="text-xs text-slate-500">Следующий шаг и мини-скрипт</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Скелетон загрузки -->
+        <div id="loading-state" class="hidden space-y-5">
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft animate-pulse space-y-4">
+            <div class="flex items-center justify-between">
+              <div class="h-5 bg-slate-200 rounded-lg w-1/3"></div>
+              <div class="h-8 bg-slate-200 rounded-lg w-36"></div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+              <div class="h-20 bg-slate-100 rounded-xl"></div>
+              <div class="h-20 bg-slate-100 rounded-xl"></div>
+              <div class="h-24 bg-slate-100 rounded-xl"></div>
+              <div class="h-24 bg-slate-100 rounded-xl"></div>
+            </div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft animate-pulse space-y-3">
+            <div class="h-5 bg-slate-200 rounded-lg w-1/4 mb-4"></div>
+            <div class="h-24 bg-slate-100 rounded-xl"></div>
+            <div class="h-24 bg-slate-100 rounded-xl"></div>
+          </div>
+        </div>
+
+        <!-- Контейнер результатов -->
+        <div id="results-container" class="hidden space-y-6">
+          
+          <!-- Шапка результатов + кнопка "Скопировать все варианты" -->
+          <div class="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 sm:p-6 animate-result">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 border-b border-slate-100">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span id="ui-res-badge" class="text-xs font-semibold uppercase tracking-wider text-emerald-600">Разбор завершён</span>
+                  <span id="demo-result-pill" class="hidden text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">DEMO</span>
+                </div>
+                <h2 id="ui-res-heading" class="text-lg sm:text-xl font-bold text-slate-900 mt-0.5">Стратегия и тактика ответа</h2>
+              </div>
+              <button
+                type="button"
+                id="copy-all-btn"
+                class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm shadow-emerald-600/15 transition-all active:scale-95 shrink-0"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path>
+                </svg>
+                <span id="ui-copy-all-text">Скопировать все варианты</span>
+              </button>
+            </div>
+
+            <!-- Верхняя панель сводки: 4 карточки -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mt-5">
+              <!-- 1. Тип возражения -->
+              <div class="p-4 rounded-xl bg-blue-50/70 border border-blue-100">
+                <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-blue-700 mb-1.5">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"></path>
+                  </svg>
+                  <span id="ui-card-type-label">Тип возражения</span>
+                </div>
+                <p id="res-objection-type" class="text-sm sm:text-base font-bold text-slate-900">—</p>
+              </div>
+
+              <!-- 2. Эмоциональное состояние -->
+              <div class="p-4 rounded-xl bg-amber-50/70 border border-amber-100">
+                <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-700 mb-1.5">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                  </svg>
+                  <span id="ui-card-emotion-label">Состояние клиента</span>
+                </div>
+                <p id="res-emotional-state" class="text-sm sm:text-base font-bold text-slate-900">—</p>
+              </div>
+
+              <!-- 3. Стратегия работы -->
+              <div class="p-4 rounded-xl bg-emerald-50/70 border border-emerald-100">
+                <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-700 mb-1.5">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+                  </svg>
+                  <span id="ui-card-strategy-label">Стратегия ответа</span>
+                </div>
+                <p id="res-strategy-title" class="text-sm font-bold text-slate-900 mb-1">—</p>
+                <p id="res-strategy-desc" class="text-xs text-slate-600 leading-relaxed">—</p>
+              </div>
+
+              <!-- 4. Тон и интонация -->
+              <div class="p-4 rounded-xl bg-indigo-50/70 border border-indigo-100">
+                <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-700 mb-1.5">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"></path>
+                  </svg>
+                  <span id="ui-card-tone-label">Тон и интонация</span>
+                </div>
+                <p id="res-tone-title" class="text-sm font-bold text-slate-900 mb-1">—</p>
+                <p id="res-tone-desc" class="text-xs text-slate-600 leading-relaxed">—</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Секция: Готовые варианты ответов -->
+          <div class="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 sm:p-6 animate-result" style="animation-delay: 0.08s;">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+                <span class="w-2 h-6 rounded-full bg-blue-600 inline-block"></span>
+                <span id="ui-responses-heading">Готовые варианты ответов</span>
+              </h3>
+              <span id="ui-responses-badge" class="text-xs font-medium text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">4 формулировки</span>
+            </div>
+            
+            <div id="res-responses-list" class="space-y-3.5">
+              <!-- Карточки вариантов ответов рендерятся динамически -->
+            </div>
+          </div>
+
+          <!-- Секция: Следующий шаг менеджера -->
+          <div class="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 sm:p-6 animate-result" style="animation-delay: 0.16s;">
+            <h3 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2 mb-4">
+              <span class="w-2 h-6 rounded-full bg-emerald-500 inline-block"></span>
+              <span id="ui-nextstep-heading">Следующий шаг менеджера</span>
+            </h3>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+              <!-- Что спросить -->
+              <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col">
+                <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-600 mb-2">
+                  <span class="w-6 h-6 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center text-xs font-extrabold">?</span>
+                  <span id="ui-next-ask-label">Что спросить</span>
+                </div>
+                <p id="res-next-ask" class="text-sm text-slate-700 leading-relaxed flex-1">—</p>
+              </div>
+
+              <!-- Что уточнить -->
+              <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col">
+                <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-600 mb-2">
+                  <span class="w-6 h-6 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center text-xs font-extrabold">!</span>
+                  <span id="ui-next-clarify-label">Что уточнить</span>
+                </div>
+                <p id="res-next-clarify" class="text-sm text-slate-700 leading-relaxed flex-1">—</p>
+              </div>
+
+              <!-- Что предложить -->
+              <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col">
+                <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-600 mb-2">
+                  <span class="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs font-extrabold">→</span>
+                  <span id="ui-next-offer-label">Что предложить</span>
+                </div>
+                <p id="res-next-offer" class="text-sm text-slate-700 leading-relaxed flex-1">—</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Секция: Пример мини-скрипта -->
+          <div class="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 sm:p-6 animate-result" style="animation-delay: 0.24s;">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+                <span class="w-2 h-6 rounded-full bg-indigo-600 inline-block"></span>
+                <span id="ui-script-heading">Пример живого мини-скрипта</span>
+              </h3>
+              <button
+                type="button"
+                id="copy-script-btn"
+                class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-blue-600 bg-slate-100 hover:bg-blue-50 px-3 py-1.5 rounded-lg transition-colors"
+              >
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
+                </svg>
+                <span id="ui-copy-script-text">Копировать скрипт</span>
+              </button>
+            </div>
+
+            <div id="res-miniscript-list" class="space-y-3">
+              <!-- Реплики диалога рендерятся динамически -->
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- Футер -->
+  <footer class="border-t border-slate-200/80 bg-white py-4 mt-12">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-400">
+      <span id="ui-footer-left">AI Objection Handler • Инструмент для B2B и B2C отделов продаж</span>
+      <span id="ui-footer-right">Standalone BYOK Web App • RU / FR / EN</span>
+    </div>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // СЛОВАРЬ ЛОКАЛИЗАЦИИ (RU / FR / EN) И ПРЕСЕТЫ
+    // =========================================================================
+    const I18N = {
+      ru: {
+        appTitle: 'AI-помощник при возражениях',
+        appSubtitle: 'Мгновенная диагностика, стратегия и скрипты отработки для отдела продаж',
+        mobileSubtitle: 'Введите фразу клиента, чтобы мгновенно получить тип возражения, стратегию, интонацию и 4 готовых ответа для звонка или переписки.',
+        aiBarToggleLabel: 'ИИ и API-ключ',
+        byokTitle: 'Настройка ИИ-платформы (BYOK)',
+        keyBadgeText: 'Ключ хранится только в вашем браузере',
+        byokSubtitle: 'Выберите провайдера ИИ и вставьте свой API-ключ или включите Демо-режим для проверки без ключа.',
+        demoLabel: 'Демо-режим (без ключа)',
+        providerLabel: 'Платформа ИИ',
+        apikeyLabel: 'Ваш API-ключ',
+        testConnText: 'Проверить ключ',
+        testingConnText: 'Проверка...',
+        connSuccessToast: 'Соединение с ИИ успешно установлено!',
+        contextLabel: 'Ниша, продукт или средний чек (опционально)',
+        contextPlaceholder: 'Например: B2B SaaS для склада, чек 150 000 ₽',
+        clearBtn: 'Очистить',
+        presetsLabel: 'Быстрые пресеты возражений',
+        objectionLabel: 'Введите возражение клиента',
+        objectionPlaceholder: 'Например: "Слишком дорого, у конкурентов такое же решение в два раза дешевле"',
+        shortcutHint: 'Нажмите <kbd class="px-1.5 py-0.5 text-[11px] font-sans bg-slate-100 border border-slate-200 rounded">Ctrl + Enter</kbd> для отправки',
+        charUnit: 'симв.',
+        generateBtn: 'Сгенерировать ответы',
+        generatingBtn: 'Анализируем возражение...',
+        historyTitle: 'Недавние разборы (до 5)',
+        emptyTitle: 'Готов к разбору возражения',
+        emptyDesc: 'Выберите один из популярных шаблонов слева или вставьте реальное сообщение клиента, чтобы получить стратегию отработки, интонацию и 4 готовых формулировки.',
+        emptyStep1Title: '1. Диагностика',
+        emptyStep1Desc: 'Тип возражения и скрытая эмоция',
+        emptyStep2Title: '2. 4 ответа',
+        emptyStep2Desc: 'Для звонка и для мессенджеров',
+        emptyStep3Title: '3. Дожим',
+        emptyStep3Desc: 'Следующий шаг и мини-скрипт',
+        resBadge: 'Разбор завершён',
+        resHeading: 'Стратегия и тактика ответа',
+        copyAllText: 'Скопировать все варианты',
+        cardTypeLabel: 'Тип возражения',
+        cardEmotionLabel: 'Состояние клиента',
+        cardStrategyLabel: 'Стратегия ответа',
+        cardToneLabel: 'Тон и интонация',
+        responsesHeading: 'Готовые варианты ответов',
+        responsesBadge: '4 формулировки',
+        copySingle: 'Копировать',
+        nextstepHeading: 'Следующий шаг менеджера',
+        nextAskLabel: 'Что спросить',
+        nextClarifyLabel: 'Что уточнить',
+        nextOfferLabel: 'Что предложить',
+        scriptHeading: 'Пример живого мини-скрипта',
+        copyScriptText: 'Копировать скрипт',
+        footerLeft: 'AI-помощник при возражениях • Инструмент для B2B и B2C отделов продаж',
+        errEmptyObjection: 'Пожалуйста, введите текст возражения клиента.',
+        errMissingKey: 'Укажите ваш API-ключ в верхней панели или включите «Демо-режим (без ключа)».',
+        toastCopiedSingle: 'Вариант ответа скопирован!',
+        toastCopiedScript: 'Мини-скрипт скопирован!',
+        toastCopiedAll: 'Весь разбор и все варианты скопированы!',
+        toastHistoryCleared: 'История разборов очищена',
+        reportHeader: 'РАЗБОР ВОЗРАЖЕНИЯ КЛИЕНТА',
+        reportObj: 'Возражение',
+        reportCtx: 'Контекст',
+        reportSec1: '1. ДИАГНОСТИКА',
+        reportSec2: '2. ГОТОВЫЕ ВАРИАНТЫ ОТВЕТОВ',
+        reportSec3: '3. СЛЕДУЮЩИЙ ШАГ МЕНЕДЖЕРА',
+        reportSec4: '4. ПРИМЕР МИНИ-СКРИПТА',
+        presets: [
+          { label: 'Дорого', text: 'Слишком дорого, сейчас нет такого бюджета' },
+          { label: 'Я подумаю', text: 'Спасибо, мне нужно подумать и посоветоваться с руководством' },
+          { label: 'Не сейчас', text: 'Сейчас не актуально, давайте вернёмся к этому через полгода' },
+          { label: 'У конкурентов дешевле', text: 'У конкурентов практически такое же решение в два раза дешевле' },
+          { label: 'Пришлите КП', text: 'Просто пришлите КП на почту, мы сами посмотрим' },
+          { label: 'Слишком сложно', text: 'Боимся, что это слишком сложно внедрять и команда не справится' }
+        ],
+        providerLinks: {
+          gemini: 'Получить ключ Google AI Studio',
+          openai: 'Получить ключ OpenAI Platform',
+          openrouter: 'Получить ключ OpenRouter (есть бесплатные модели)',
+          anthropic: 'Получить ключ Anthropic Console'
+        }
+      },
+      fr: {
+        appTitle: 'Assistant IA aux Objections',
+        appSubtitle: 'Diagnostic instantané, stratégie et scripts de vente pour vos équipes commerciales',
+        mobileSubtitle: 'Saisissez l’objection du client pour obtenir instantanément son type, la stratégie, le ton et 4 réponses prêtes à l’emploi.',
+        aiBarToggleLabel: 'Moteur IA & Clé API',
+        byokTitle: 'Configuration du moteur IA (BYOK)',
+        keyBadgeText: 'Clé stockée uniquement dans votre navigateur',
+        byokSubtitle: 'Choisissez un fournisseur IA et collez votre clé API, ou activez le Mode Démo pour tester sans clé.',
+        demoLabel: 'Mode Démo (sans clé)',
+        providerLabel: 'Plateforme IA',
+        apikeyLabel: 'Votre clé API',
+        testConnText: 'Tester la clé',
+        testingConnText: 'Vérification...',
+        connSuccessToast: 'Connexion à l’IA réussie !',
+        contextLabel: 'Secteur, produit ou panier moyen (optionnel)',
+        contextPlaceholder: 'Ex : SaaS B2B logistique, abonnement 1 500 € / an',
+        clearBtn: 'Effacer',
+        presetsLabel: 'Objections fréquentes (test rapide)',
+        objectionLabel: 'Saisissez l’objection du client',
+        objectionPlaceholder: 'Ex : "C’est trop cher, votre concurrent propose presque la même chose deux fois moins cher"',
+        shortcutHint: 'Appuyez sur <kbd class="px-1.5 py-0.5 text-[11px] font-sans bg-slate-100 border border-slate-200 rounded">Ctrl + Entrée</kbd> pour lancer',
+        charUnit: 'car.',
+        generateBtn: 'Générer les réponses',
+        generatingBtn: 'Analyse en cours...',
+        historyTitle: 'Analyses récentes (max 5)',
+        emptyTitle: 'Prêt à traiter une objection',
+        emptyDesc: 'Sélectionnez un modèle à gauche ou collez le message réel d’un prospect pour obtenir la stratégie, l’intonation et 4 formulations prêtes à envoyer.',
+        emptyStep1Title: '1. Diagnostic',
+        emptyStep1Desc: 'Type d’objection et émotion cachée',
+        emptyStep2Title: '2. 4 Réponses',
+        emptyStep2Desc: 'Pour l’appel et la messagerie',
+        emptyStep3Title: '3. Closing',
+        emptyStep3Desc: 'Prochaine étape et mini-script',
+        resBadge: 'Analyse terminée',
+        resHeading: 'Stratégie et tactique de réponse',
+        copyAllText: 'Copier tous les résultats',
+        cardTypeLabel: 'Type d’objection',
+        cardEmotionLabel: 'État émotionnel du client',
+        cardStrategyLabel: 'Stratégie recommandée',
+        cardToneLabel: 'Ton et intonation',
+        responsesHeading: 'Réponses prêtes à l’emploi',
+        responsesBadge: '4 formulations',
+        copySingle: 'Copier',
+        nextstepHeading: 'Prochaine étape du commercial',
+        nextAskLabel: 'Quoi demander',
+        nextClarifyLabel: 'Quoi clarifier',
+        nextOfferLabel: 'Quoi proposer',
+        scriptHeading: 'Exemple de mini-script en direct',
+        copyScriptText: 'Copier le script',
+        footerLeft: 'Assistant IA aux Objections • Outil pour équipes commerciales B2B & B2C',
+        errEmptyObjection: 'Veuillez saisir l’objection du client.',
+        errMissingKey: 'Veuillez entrer votre clé API en haut ou activer le « Mode Démo (sans clé) ».',
+        toastCopiedSingle: 'Réponse copiée dans le presse-papiers !',
+        toastCopiedScript: 'Mini-script copié !',
+        toastCopiedAll: 'Analyse complète et réponses copiées !',
+        toastHistoryCleared: 'Historique effacé',
+        reportHeader: 'ANALYSE DE L’OBJECTION CLIENT',
+        reportObj: 'Objection',
+        reportCtx: 'Contexte',
+        reportSec1: '1. DIAGNOSTIC',
+        reportSec2: '2. RÉPONSES PRÊTES À L’EMPLOI',
+        reportSec3: '3. PROCHAINE ÉTAPE DU COMMERCIAL',
+        reportSec4: '4. EXEMPLE DE MINI-SCRIPT',
+        presets: [
+          { label: 'Trop cher', text: 'C’est trop cher, nous n’avons pas ce budget actuellement' },
+          { label: 'Je vais réfléchir', text: 'Merci, je dois y réfléchir et en parler avec mon associé' },
+          { label: 'Pas maintenant', text: 'Ce n’est pas une priorité pour le moment, revenez vers nous dans 6 mois' },
+          { label: 'Concurrent moins cher', text: 'Votre concurrent propose une solution similaire deux fois moins chère' },
+          { label: 'Envoyez un devis', text: 'Envoyez-moi simplement une plaquette par e-mail, on regardera' },
+          { label: 'Trop complexe', text: 'Nous craignons que ce soit trop complexe à déployer pour notre équipe' }
+        ],
+        providerLinks: {
+          gemini: 'Obtenir une clé Google AI Studio',
+          openai: 'Obtenir une clé OpenAI Platform',
+          openrouter: 'Obtenir une clé OpenRouter (modèles gratuits dispo)',
+          anthropic: 'Obtenir une clé Anthropic Console'
+        }
+      },
+      en: {
+        appTitle: 'AI Objection Handler',
+        appSubtitle: 'Instant objection diagnosis, sales strategy & ready-to-use scripts for sales reps',
+        mobileSubtitle: 'Enter the client’s objection to instantly get the objection type, strategy, tone, and 4 ready-to-use replies for calls or chat.',
+        aiBarToggleLabel: 'AI Engine & API Key',
+        byokTitle: 'AI Engine Configuration (BYOK)',
+        keyBadgeText: 'Key stored locally in your browser only',
+        byokSubtitle: 'Select your preferred AI provider and paste your API key, or enable Demo Mode to test right away without a key.',
+        demoLabel: 'Demo Mode (No Key)',
+        providerLabel: 'AI Platform',
+        apikeyLabel: 'Your API Key',
+        testConnText: 'Test Connection',
+        testingConnText: 'Testing...',
+        connSuccessToast: 'AI connection verified successfully!',
+        contextLabel: 'Niche, product, or average deal size (optional)',
+        contextPlaceholder: 'e.g., B2B Warehouse SaaS, $2,500/yr deal size',
+        clearBtn: 'Clear',
+        presetsLabel: 'Quick-test objection presets',
+        objectionLabel: 'Enter client’s objection',
+        objectionPlaceholder: 'e.g., "It is too expensive, your competitor offers almost the same thing for half the price"',
+        shortcutHint: 'Press <kbd class="px-1.5 py-0.5 text-[11px] font-sans bg-slate-100 border border-slate-200 rounded">Ctrl + Enter</kbd> to submit',
+        charUnit: 'chars',
+        generateBtn: 'Generate Responses',
+        generatingBtn: 'Analyzing objection...',
+        historyTitle: 'Recent analyses (up to 5)',
+        emptyTitle: 'Ready to handle any objection',
+        emptyDesc: 'Pick a common objection preset on the left or paste a real prospect message to get the winning strategy, tone, and 4 ready-to-use scripts.',
+        emptyStep1Title: '1. Diagnosis',
+        emptyStep1Desc: 'Objection type & hidden emotion',
+        emptyStep2Title: '2. 4 Replies',
+        emptyStep2Desc: 'Tailored for phone calls & chat',
+        emptyStep3Title: '3. Next Step',
+        emptyStep3Desc: 'Follow-up questions & mini-script',
+        resBadge: 'Analysis complete',
+        resHeading: 'Response Strategy & Tactics',
+        copyAllText: 'Copy All Results',
+        cardTypeLabel: 'Objection Type',
+        cardEmotionLabel: 'Client Emotional State',
+        cardStrategyLabel: 'Sales Strategy',
+        cardToneLabel: 'Tone & Intonation',
+        responsesHeading: 'Ready-to-Use Responses',
+        responsesBadge: '4 options',
+        copySingle: 'Copy',
+        nextstepHeading: 'Next Step for Manager',
+        nextAskLabel: 'What to ask',
+        nextClarifyLabel: 'What to clarify',
+        nextOfferLabel: 'What to offer',
+        scriptHeading: 'Live Mini-Script Dialogue',
+        copyScriptText: 'Copy script',
+        footerLeft: 'AI Objection Handler • Built for B2B & B2C Sales Teams',
+        errEmptyObjection: 'Please enter the client’s objection first.',
+        errMissingKey: 'Please enter your API key in the top bar or enable "Demo Mode (No Key)".',
+        toastCopiedSingle: 'Response copied to clipboard!',
+        toastCopiedScript: 'Mini-script copied!',
+        toastCopiedAll: 'Full analysis & all responses copied!',
+        toastHistoryCleared: 'Analysis history cleared',
+        reportHeader: 'CLIENT OBJECTION ANALYSIS',
+        reportObj: 'Objection',
+        reportCtx: 'Context',
+        reportSec1: '1. DIAGNOSIS',
+        reportSec2: '2. READY-TO-USE RESPONSES',
+        reportSec3: '3. NEXT STEP FOR MANAGER',
+        reportSec4: '4. LIVE MINI-SCRIPT DIALOGUE',
+        presets: [
+          { label: 'Too expensive', text: 'It is too expensive, we do not have that kind of budget right now' },
+          { label: 'Need to think', text: 'Thanks, I need to think about it and discuss with my partner' },
+          { label: 'Not right now', text: 'Not a priority right now, let us revisit this in six months' },
+          { label: 'Competitor is cheaper', text: 'Your competitor has basically the same solution for half the price' },
+          { label: 'Just send a proposal', text: 'Just email me a brochure or proposal and we will take a look' },
+          { label: 'Too complex', text: 'We are worried this will be too complex to implement for our team' }
+        ],
+        providerLinks: {
+          gemini: 'Get a free Google AI Studio key',
+          openai: 'Get an OpenAI Platform key',
+          openrouter: 'Get an OpenRouter key (free models available)',
+          anthropic: 'Get an Anthropic Console key'
+        }
+      }
+    };
+
+    const PROVIDERS = {
+      gemini: {
+        name: 'Google Gemini',
+        placeholder: 'AIzaSy...',
+        url: 'https://aistudio.google.com/apikey'
+      },
+      openai: {
+        name: 'OpenAI',
+        placeholder: 'sk-proj-...',
+        url: 'https://platform.openai.com/api-keys'
+      },
+      openrouter: {
+        name: 'OpenRouter',
+        placeholder: 'sk-or-v1-...',
+        url: 'https://openrouter.ai/keys'
+      },
+      anthropic: {
+        name: 'Anthropic Claude',
+        placeholder: 'sk-ant-api03-...',
+        url: 'https://console.anthropic.com/settings/keys'
+      }
+    };
+
+    // =========================================================================
+    // СОСТОЯНИЕ ПРИЛОЖЕНИЯ И КОНСТАНТЫ
+    // =========================================================================
+    const SETTINGS_KEY = 'ai_objection_handler_settings_v2';
+    const HISTORY_KEY_PREFIX = 'ai_objection_handler_history_v2_';
+    const MAX_HISTORY_ITEMS = 5;
+
+    let currentLang = 'ru';
+    let currentProvider = 'gemini';
+    let providerKeys = { gemini: '', openai: '', openrouter: '', anthropic: '' };
+    let isDemoMode = false;
+    let isAiBarOpen = true;
+
+    let currentAnalysisData = null;
+    let currentObjectionText = '';
+    let currentContextText = '';
+    let historyItems = [];
+
+    // DOM-элементы
+    const form = document.getElementById('objection-form');
+    const contextInput = document.getElementById('context-input');
+    const objectionInput = document.getElementById('objection-input');
+    const clearContextBtn = document.getElementById('clear-context-btn');
+    const clearObjectionBtn = document.getElementById('clear-objection-btn');
+    const charCount = document.getElementById('char-count');
+    const generateBtn = document.getElementById('generate-btn');
+    const btnIcon = document.getElementById('btn-icon');
+    const btnSpinner = document.getElementById('btn-spinner');
+    const btnText = document.getElementById('btn-text');
+    const errorBanner = document.getElementById('error-banner');
+    const errorText = document.getElementById('error-text');
+
+    const toggleAiBarBtn = document.getElementById('toggle-ai-bar-btn');
+    const aiConfigDrawer = document.getElementById('ai-config-drawer');
+    const aiBarChevron = document.getElementById('ai-bar-chevron');
+    const aiStatusDot = document.getElementById('ai-status-dot');
+    const demoModeToggle = document.getElementById('demo-mode-toggle');
+    const providerFieldsGrid = document.getElementById('provider-fields-grid');
+    const aiProviderSelect = document.getElementById('ai-provider-select');
+    const apiKeyInput = document.getElementById('api-key-input');
+    const toggleKeyVisibilityBtn = document.getElementById('toggle-key-visibility');
+    const providerKeyLink = document.getElementById('provider-key-link');
+    const testConnectionBtn = document.getElementById('test-connection-btn');
+    const testConnDot = document.getElementById('test-conn-dot');
+
+    const emptyState = document.getElementById('empty-state');
+    const loadingState = document.getElementById('loading-state');
+    const resultsContainer = document.getElementById('results-container');
+    const demoResultPill = document.getElementById('demo-result-pill');
+
+    const historySection = document.getElementById('history-section');
+    const historyList = document.getElementById('history-list');
+    const clearHistoryBtn = document.getElementById('clear-history-btn');
+
+    const copyAllBtn = document.getElementById('copy-all-btn');
+    const copyScriptBtn = document.getElementById('copy-script-btn');
+
+    // =========================================================================
+    // ИНИЦИАЛИЗАЦИЯ И УПРАВЛЕНИЕ НАСТРОЙКАМИ
+    // =========================================================================
+    document.addEventListener('DOMContentLoaded', () => {
+      loadSettings();
+      applyLanguage(currentLang);
+      syncProviderUI();
+      loadHistory();
+      renderHistory();
+      updateInputControls();
+    });
+
+    function loadSettings() {
+      try {
+        const raw = localStorage.getItem(SETTINGS_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed.lang && I18N[parsed.lang]) currentLang = parsed.lang;
+          if (parsed.provider && PROVIDERS[parsed.provider]) currentProvider = parsed.provider;
+          if (parsed.keys && typeof parsed.keys === 'object') {
+            providerKeys = { ...providerKeys, ...parsed.keys };
+          }
+          if (typeof parsed.demoMode === 'boolean') isDemoMode = parsed.demoMode;
+        }
+      } catch (e) {
+        // Игнорируем ошибки чтения localStorage
+      }
+    }
+
+    function saveSettings() {
+      try {
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+          lang: currentLang,
+          provider: currentProvider,
+          keys: providerKeys,
+          demoMode: isDemoMode
+        }));
+      } catch (e) {
+        // Игнорируем ошибки записи
+      }
+    }
+
+    function syncProviderUI() {
+      aiProviderSelect.value = currentProvider;
+      apiKeyInput.value = providerKeys[currentProvider] || '';
+      apiKeyInput.placeholder = PROVIDERS[currentProvider].placeholder;
+      providerKeyLink.href = PROVIDERS[currentProvider].url;
+      document.getElementById('ui-get-key-text').textContent = I18N[currentLang].providerLinks[currentProvider];
+
+      demoModeToggle.checked = isDemoMode;
+      if (isDemoMode) {
+        providerFieldsGrid.classList.add('opacity-50', 'pointer-events-none');
+        aiStatusDot.className = 'w-2 h-2 rounded-full bg-blue-500';
+      } else {
+        providerFieldsGrid.classList.remove('opacity-50', 'pointer-events-none');
+        const hasKey = (providerKeys[currentProvider] || '').trim().length > 5;
+        aiStatusDot.className = hasKey
+          ? 'w-2 h-2 rounded-full bg-emerald-500'
+          : 'w-2 h-2 rounded-full bg-amber-500 animate-pulse';
+      }
+    }
+
+    // Переключение языка интерфейса
+    document.querySelectorAll('.lang-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const lang = btn.getAttribute('data-lang');
+        if (!I18N[lang]) return;
+        currentLang = lang;
+        saveSettings();
+        applyLanguage(lang);
+        syncProviderUI();
+        loadHistory();
+        renderHistory();
+        updateInputControls();
+      });
+    });
+
+    function applyLanguage(lang) {
+      const t = I18N[lang];
+      document.documentElement.lang = lang;
+
+      // Активная кнопка языка
+      document.querySelectorAll('.lang-btn').forEach(btn => {
+        const isActive = btn.getAttribute('data-lang') === lang;
+        btn.className = isActive
+          ? 'lang-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-white text-blue-600 shadow-sm transition-all'
+          : 'lang-btn px-2.5 py-1 rounded-lg text-xs font-bold text-slate-500 hover:text-slate-900 transition-all';
+      });
+
+      document.getElementById('ui-app-title').textContent = t.appTitle;
+      document.getElementById('ui-app-subtitle').textContent = t.appSubtitle;
+      document.getElementById('ui-mobile-subtitle').textContent = t.mobileSubtitle;
+      document.getElementById('ui-ai-bar-toggle-label').textContent = t.aiBarToggleLabel;
+      document.getElementById('ui-byok-title').textContent = t.byokTitle;
+      document.getElementById('ui-key-badge-text').textContent = t.keyBadgeText;
+      document.getElementById('ui-byok-subtitle').textContent = t.byokSubtitle;
+      document.getElementById('ui-demo-label').textContent = t.demoLabel;
+      document.getElementById('ui-provider-label').textContent = t.providerLabel;
+      document.getElementById('ui-apikey-label').textContent = t.apikeyLabel;
+      document.getElementById('ui-test-conn-text').textContent = t.testConnText;
+
+      document.getElementById('ui-context-label').textContent = t.contextLabel;
+      contextInput.placeholder = t.contextPlaceholder;
+      clearContextBtn.textContent = t.clearBtn;
+      clearObjectionBtn.textContent = t.clearBtn;
+      clearHistoryBtn.textContent = t.clearBtn;
+
+      document.getElementById('ui-presets-label').textContent = t.presetsLabel;
+      document.getElementById('ui-objection-label').textContent = t.objectionLabel;
+      objectionInput.placeholder = t.objectionPlaceholder;
+      document.getElementById('ui-shortcut-hint').innerHTML = t.shortcutHint;
+      btnText.textContent = t.generateBtn;
+
+      document.getElementById('ui-history-title').textContent = t.historyTitle;
+      document.getElementById('ui-empty-title').textContent = t.emptyTitle;
+      document.getElementById('ui-empty-desc').textContent = t.emptyDesc;
+      document.getElementById('ui-empty-step1-title').textContent = t.emptyStep1Title;
+      document.getElementById('ui-empty-step1-desc').textContent = t.emptyStep1Desc;
+      document.getElementById('ui-empty-step2-title').textContent = t.emptyStep2Title;
+      document.getElementById('ui-empty-step2-desc').textContent = t.emptyStep2Desc;
+      document.getElementById('ui-empty-step3-title').textContent = t.emptyStep3Title;
+      document.getElementById('ui-empty-step3-desc').textContent = t.emptyStep3Desc;
+
+      document.getElementById('ui-res-badge').textContent = t.resBadge;
+      document.getElementById('ui-res-heading').textContent = t.resHeading;
+      document.getElementById('ui-copy-all-text').textContent = t.copyAllText;
+      document.getElementById('ui-card-type-label').textContent = t.cardTypeLabel;
+      document.getElementById('ui-card-emotion-label').textContent = t.cardEmotionLabel;
+      document.getElementById('ui-card-strategy-label').textContent = t.cardStrategyLabel;
+      document.getElementById('ui-card-tone-label').textContent = t.cardToneLabel;
+      document.getElementById('ui-responses-heading').textContent = t.responsesHeading;
+      document.getElementById('ui-responses-badge').textContent = t.responsesBadge;
+      document.getElementById('ui-nextstep-heading').textContent = t.nextstepHeading;
+      document.getElementById('ui-next-ask-label').textContent = t.nextAskLabel;
+      document.getElementById('ui-next-clarify-label').textContent = t.nextClarifyLabel;
+      document.getElementById('ui-next-offer-label').textContent = t.nextOfferLabel;
+      document.getElementById('ui-script-heading').textContent = t.scriptHeading;
+      document.getElementById('ui-copy-script-text').textContent = t.copyScriptText;
+      document.getElementById('ui-footer-left').textContent = t.footerLeft;
+
+      // Рендерим пресеты для выбранного языка
+      const presetsContainer = document.getElementById('presets-container');
+      presetsContainer.innerHTML = '';
+      t.presets.forEach(preset => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'text-xs font-medium px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-sky-50 text-slate-700 hover:text-blue-700 border border-slate-200/70 hover:border-blue-200 transition-all active:scale-95';
+        btn.textContent = preset.label;
+        btn.addEventListener('click', () => {
+          objectionInput.value = preset.text;
+          updateInputControls();
+          objectionInput.focus();
+        });
+        presetsContainer.appendChild(btn);
+      });
+    }
+
+    // Сворачивание/раскрытие верхней панели настроек ИИ
+    toggleAiBarBtn.addEventListener('click', () => {
+      isAiBarOpen = !isAiBarOpen;
+      aiConfigDrawer.classList.toggle('hidden', !isAiBarOpen);
+      aiBarChevron.style.transform = isAiBarOpen ? 'rotate(0deg)' : 'rotate(-90deg)';
+    });
+
+    // Смена платформы ИИ
+    aiProviderSelect.addEventListener('change', () => {
+      currentProvider = aiProviderSelect.value;
+      testConnDot.className = 'w-2 h-2 rounded-full bg-slate-400';
+      saveSettings();
+      syncProviderUI();
+    });
+
+    // Автосохранение введённого API-ключа в localStorage
+    apiKeyInput.addEventListener('input', () => {
+      providerKeys[currentProvider] = apiKeyInput.value.trim();
+      testConnDot.className = 'w-2 h-2 rounded-full bg-slate-400';
+      saveSettings();
+      syncProviderUI();
+    });
+
+    // Показать / скрыть API-ключ
+    toggleKeyVisibilityBtn.addEventListener('click', () => {
+      const isPassword = apiKeyInput.type === 'password';
+      apiKeyInput.type = isPassword ? 'text' : 'password';
+      toggleKeyVisibilityBtn.textContent = isPassword ? '🙈' : '👁';
+    });
+
+    // Включение/выключение Демо-режима
+    demoModeToggle.addEventListener('change', () => {
+      isDemoMode = demoModeToggle.checked;
+      saveSettings();
+      syncProviderUI();
+      hideError();
+    });
+
+    // Тест соединения с выбранной ИИ-платформой
+    testConnectionBtn.addEventListener('click', async () => {
+      const t = I18N[currentLang];
+      const key = (providerKeys[currentProvider] || '').trim();
+      if (!key) {
+        showError(t.errMissingKey);
+        apiKeyInput.focus();
+        return;
+      }
+
+      hideError();
+      testConnectionBtn.disabled = true;
+      document.getElementById('ui-test-conn-text').textContent = t.testingConnText;
+      testConnDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-ping';
+
+      try {
+        await callSelectedAIProvider(
+          currentProvider,
+          key,
+          'Reply with a JSON object: {"status":"ok"}',
+          'Ping test'
+        );
+        testConnDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        showToast(t.connSuccessToast);
+      } catch (err) {
+        testConnDot.className = 'w-2 h-2 rounded-full bg-rose-500';
+        showError(err.message);
+      } finally {
+        testConnectionBtn.disabled = false;
+        document.getElementById('ui-test-conn-text').textContent = t.testConnText;
+      }
+    });
+
+    // =========================================================================
+    // ОБРАБОТЧИКИ ФОРМЫ И ПОЛЕЙ ВВОДА
+    // =========================================================================
+    function updateInputControls() {
+      const t = I18N[currentLang];
+      charCount.textContent = `${objectionInput.value.length} ${t.charUnit}`;
+      clearContextBtn.classList.toggle('hidden', contextInput.value.trim().length === 0);
+      clearObjectionBtn.classList.toggle('hidden', objectionInput.value.trim().length === 0);
+    }
+
+    contextInput.addEventListener('input', updateInputControls);
+    objectionInput.addEventListener('input', updateInputControls);
+
+    clearContextBtn.addEventListener('click', () => {
+      contextInput.value = '';
+      contextInput.focus();
+      updateInputControls();
+    });
+
+    clearObjectionBtn.addEventListener('click', () => {
+      objectionInput.value = '';
+      objectionInput.focus();
+      updateInputControls();
+    });
+
+    objectionInput.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        form.requestSubmit();
+      }
+    });
+
+    // Основная отправка формы
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const t = I18N[currentLang];
+      const objection = objectionInput.value.trim();
+      const context = contextInput.value.trim();
+
+      if (!objection) {
+        showError(t.errEmptyObjection);
+        objectionInput.focus();
+        return;
+      }
+
+      const activeKey = (providerKeys[currentProvider] || '').trim();
+      if (!isDemoMode && !activeKey) {
+        if (!isAiBarOpen) {
+          isAiBarOpen = true;
+          aiConfigDrawer.classList.remove('hidden');
+          aiBarChevron.style.transform = 'rotate(0deg)';
+        }
+        showError(t.errMissingKey);
+        apiKeyInput.focus();
+        return;
+      }
+
+      hideError();
+      setLoading(true);
+
+      try {
+        let analysis;
+        if (isDemoMode) {
+          await new Promise(r => setTimeout(r, 650));
+          analysis = generateDemoAnalysis(objection, context, currentLang);
+        } else {
+          analysis = await fetchObjectionAnalysis(objection, context, currentLang, currentProvider, activeKey);
+        }
+
+        currentObjectionText = objection;
+        currentContextText = context;
+        currentAnalysisData = analysis;
+
+        demoResultPill.classList.toggle('hidden', !isDemoMode);
+        renderResults(analysis);
+        saveToHistory({
+          id: Date.now().toString(),
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          objection,
+          context,
+          isDemo: isDemoMode,
+          analysis
+        });
+      } catch (err) {
+        console.error('Analysis error:', err);
+        showError(err.message || 'API Error. Please check your key or try Demo Mode.');
+        setLoading(false, true);
+      }
+    });
+
+    copyAllBtn.addEventListener('click', () => {
+      if (!currentAnalysisData) return;
+      const formattedText = formatFullReportForClipboard(
+        currentObjectionText,
+        currentContextText,
+        currentAnalysisData,
+        currentLang
+      );
+      copyToClipboard(formattedText, I18N[currentLang].toastCopiedAll);
+    });
+
+    copyScriptBtn.addEventListener('click', () => {
+      if (!currentAnalysisData || !currentAnalysisData.miniScript) return;
+      const scriptText = currentAnalysisData.miniScript
+        .map(turn => `${turn.speaker}: «${turn.line}»`)
+        .join('\n');
+      copyToClipboard(scriptText, I18N[currentLang].toastCopiedScript);
+    });
+
+    clearHistoryBtn.addEventListener('click', () => {
+      historyItems = [];
+      localStorage.removeItem(HISTORY_KEY_PREFIX + currentLang);
+      renderHistory();
+      showToast(I18N[currentLang].toastHistoryCleared);
+    });
+
+    // =========================================================================
+    // МУЛЬТИ-ПРОВАЙДЕРНЫЙ КЛИЕНТ ИИ (GEMINI / OPENAI / OPENROUTER / ANTHROPIC)
+    // =========================================================================
+    async function fetchWithRetry(url, options, maxRetries = 2) {
+      let delay = 1000;
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+          const response = await fetch(url, options);
+          if (!response.ok) {
+            const errText = await response.text();
+            let cleanErr = `HTTP ${response.status}`;
+            try {
+              const errJson = JSON.parse(errText);
+              cleanErr = errJson.error?.message || errJson.message || cleanErr;
+            } catch (_) {}
+            if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
+              throw new Error(cleanErr);
+            }
+            throw new Error(`${PROVIDERS[currentProvider].name}: ${cleanErr}`);
+          }
+          return await response.json();
+        } catch (err) {
+          if (attempt === maxRetries) throw err;
+          await new Promise(resolve => setTimeout(resolve, delay));
+          delay *= 2;
+        }
+      }
+    }
+
+    async function callSelectedAIProvider(provider, apiKey, systemInstruction, userPrompt) {
+      if (provider === 'gemini') {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const data = await fetchWithRetry(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemInstruction }] },
+            contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+            generationConfig: {
+              responseMimeType: 'application/json',
+              temperature: 0.7
+            }
+          })
+        });
+        return data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      }
+
+      if (provider === 'openai') {
+        const data = await fetchWithRetry('https://api.openai.com/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${apiKey}`
+          },
+          body: JSON.stringify({
+            model: 'gpt-4o-mini',
+            response_format: { type: 'json_object' },
+            temperature: 0.7,
+            messages: [
+              { role: 'system', content: systemInstruction },
+              { role: 'user', content: userPrompt }
+            ]
+          })
+        });
+        return data?.choices?.[0]?.message?.content || '';
+      }
+
+      if (provider === 'openrouter') {
+        const data = await fetchWithRetry('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${apiKey}`,
+            'HTTP-Referer': window.location.origin || 'https://ai-objection-handler.app',
+            'X-Title': 'AI Objection Handler'
+          },
+          body: JSON.stringify({
+            model: 'google/gemini-2.5-flash',
+            temperature: 0.7,
+            messages: [
+              { role: 'system', content: systemInstruction },
+              { role: 'user', content: userPrompt }
+            ]
+          })
+        });
+        return data?.choices?.[0]?.message?.content || '';
+      }
+
+      if (provider === 'anthropic') {
+        const data = await fetchWithRetry('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-api-key': apiKey,
+            'anthropic-version': '2023-06-01',
+            'anthropic-dangerous-direct-browser-access': 'true'
+          },
+          body: JSON.stringify({
+            model: 'claude-3-5-sonnet-latest',
+            max_tokens: 1800,
+            temperature: 0.7,
+            system: systemInstruction,
+            messages: [
+              { role: 'user', content: userPrompt }
+            ]
+          })
+        });
+        return data?.content?.[0]?.text || '';
+      }
+
+      throw new Error('Unsupported AI provider');
+    }
+
+    async function fetchObjectionAnalysis(objection, context, lang, provider, apiKey) {
+      const langNames = {
+        ru: 'Russian (Русский)',
+        fr: 'French (Français)',
+        en: 'English'
+      };
+      const formatLabels = {
+        ru: { call: 'Для звонка', chat: 'Для переписки', client: 'Клиент', manager: 'Менеджер' },
+        fr: { call: 'Pour appel', chat: 'Pour message / chat', client: 'Client', manager: 'Commercial' },
+        en: { call: 'For Phone Call', chat: 'For Chat / Email', client: 'Client', manager: 'Sales Rep' }
+      };
+
+      const fl = formatLabels[lang];
+      const systemInstruction = `You are an elite B2B & B2C sales coach and negotiation psychologist.
+Analyze the client's sales objection and return ONLY a valid JSON object (no markdown fences, no extra text) written strictly in ${langNames[lang]}.
+
+Required JSON schema:
+{
+  "objectionType": "Exact objection category (e.g., Too expensive / Need to think / Not now / No time / Don't need it / Doubting / Lack of trust / Comparing competitors / Want a discount / Too complex / or exact custom label)",
+  "emotionalState": "Client's underlying emotional state and true motive",
+  "strategy": {
+    "name": "Recommended sales strategy (e.g., ROI & Value Reframing, Clarifying Questions, Social Proof & Case Studies, Fear Removal, Isolating the True Objection)",
+    "explanation": "1-2 concise sentences explaining why this strategy works here"
+  },
+  "tone": {
+    "label": "Recommended tone (Calm, Confident, Supportive, or Expert)",
+    "advice": "Practical delivery advice for voice intonation or text pacing"
+  },
+  "responses": [
+    { "format": "${fl.call}", "angle": "2-4 word tactical angle", "text": "Natural, non-cliché spoken response ending with an engaging open question" },
+    { "format": "${fl.call}", "angle": "2-4 word tactical angle", "text": "Alternative spoken response using reframing or ROI" },
+    { "format": "${fl.chat}", "angle": "2-4 word tactical angle", "text": "Crisp, high-converting WhatsApp/Telegram/Email reply" },
+    { "format": "${fl.chat}", "angle": "2-4 word tactical angle", "text": "Short low-friction reply that triggers a quick answer" }
+  ],
+  "nextStep": {
+    "ask": "Exact diagnostic question to ask next",
+    "clarify": "Key decision criterion or constraint to clarify",
+    "offer": "Low-friction micro-commitment / next step to propose"
+  },
+  "miniScript": [
+    { "speaker": "${fl.client}", "stage": "Objection", "line": "Client's objection" },
+    { "speaker": "${fl.manager}", "stage": "Reframe & Question", "line": "Sales rep's response" },
+    { "speaker": "${fl.client}", "stage": "Realistic Reaction", "line": "Client's likely reply" },
+    { "speaker": "${fl.manager}", "stage": "Next Step Close", "line": "Sales rep closing on the next step" }
+  ]
+}
+
+Rules:
+- Avoid robotic clichés like "I completely understand how you feel, however...".
+- If business context (niche, product, deal size) is provided, weave it naturally into the numbers and arguments.
+- Ensure all strings are in ${langNames[lang]}.`;
+
+      const userPrompt = context
+        ? `Business context: ${context}\nClient objection: "${objection}"`
+        : `Client objection: "${objection}"`;
+
+      const rawText = await callSelectedAIProvider(provider, apiKey, systemInstruction, userPrompt);
+
+      // Извлекаем JSON даже если модель обернула его в ```json ... ```
+      const cleaned = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+      const firstBrace = cleaned.indexOf('{');
+      const lastBrace = cleaned.lastIndexOf('}');
+      if (firstBrace === -1 || lastBrace === -1) {
+        throw new Error('Model returned invalid JSON format.');
+      }
+
+      return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
+    }
+
+    // =========================================================================
+    // ВСТРОЕННЫЙ ДЕМО-ДВИЖОК (РАБОТАЕТ БЕЗ API-КЛЮЧА НА 3 ЯЗЫКАХ)
+    // =========================================================================
+    function generateDemoAnalysis(objection, context, lang) {
+      const lower = objection.toLowerCase();
+      const ctxNote = context
+        ? (lang === 'ru' ? ` (с учётом ниши: ${context})` : lang === 'fr' ? ` (adapté à : ${context})` : ` (tailored for: ${context})`)
+        : '';
+
+      const isPrice = /дорог|бюджет|цен|дешев|скидк|cher|prix|budget|remise|expensive|price|budget|cheap|discount/.test(lower);
+      const isThink = /подума|посовет|реш|réfléchir|associé|penser|think|partner|decide/.test(lower);
+
+      if (lang === 'ru') {
+        if (isPrice) {
+          return {
+            objectionType: '«Дорого» / Сравнение по цене',
+            emotionalState: 'Рациональная осторожность и страх переплатить без гарантии окупаемости',
+            strategy: {
+              name: 'Рефрейминг цены в окупаемость (ROI) и разделение критериев',
+              explanation: `Вместо оправдания стоимости переводим фокус на цену бездействия и конкретный финансовый результат${ctxNote}.`
+            },
+            tone: {
+              label: 'Спокойная и экспертная',
+              advice: 'Без суеты и защитной реакции. Говорите как партнёр, который помогает считать экономику, а не уговаривает купить.'
+            },
+            responses: [
+              {
+                format: 'Для звонка',
+                angle: 'Сравнение ценности и ROI',
+                text: `Согласен, сумма ощутимая, если смотреть на неё как на расход. Подскажите, а если мы посмотрим с точки зрения окупаемости: какой результат должен принести наш продукт за первые 2 месяца, чтобы эта инвестиция для вас полностью отбилась?`
+              },
+              {
+                format: 'Для звонка',
+                angle: 'Изоляция ценового фактора',
+                text: `Давайте на секунду вынесем цену за скобки. Если бы бюджет сейчас не был ограничением — по самому функционалу и задачам это именно то решение, которое вам нужно?`
+              },
+              {
+                format: 'Для переписки',
+                angle: 'Короткий вопрос в мессенджер',
+                text: `Понимаю вас — важно, чтобы вложения окупались. Подскажите, вы сравниваете с каким-то конкретным решением на рынке или исходите из запланированного бюджета на этот квартал?`
+              },
+              {
+                format: 'Для переписки',
+                angle: 'Предложение расчёта выгоды',
+                text: `Обычно наши клиенты окупили этот бюджет за 5–6 недель за счёт экономии времени команды. Хотите, за 3 минуты прикину расчёт окупаемости именно под ваши цифры?`
+              }
+            ],
+            nextStep: {
+              ask: 'С каким именно вариантом или внутренним бюджетом клиент сравнивает стоимость?',
+              clarify: 'Сколько сейчас стоит текущая проблема в деньгах или часах сотрудников ежемесячно.',
+              offer: 'Сделать короткий 5-минутный расчёт ROI или предложить стартовый пилот с минимальным входом.'
+            },
+            miniScript: [
+              { speaker: 'Клиент', stage: 'Возражение', line: objection },
+              { speaker: 'Менеджер', stage: 'Рефрейминг', line: 'Справедливый вопрос. Скажите, если вынести стоимость за скобки — само решение закрывает вашу ключевую задачу?' },
+              { speaker: 'Клиент', stage: 'Реакция', line: 'В целом да, функционал подходит, но бюджет сейчас ограничен.' },
+              { speaker: 'Менеджер', stage: 'Дожим на шаг', line: 'Отлично. Давайте тогда подберём поэтапный запуск, чтобы вы стартовали в рамках текущего бюджета и окупили следующий этап уже с первых результатов. Удобно обсудить завтра в 11:00?' }
+            ]
+          };
+        }
+        return {
+          objectionType: isThink ? '«Подумать / посоветоваться»' : 'Скрытое сомнение / Откладывание решения',
+          emotionalState: 'Неуверенность в деталях и желание избежать давления со стороны продавца',
+          strategy: {
+            name: 'Легализация сомнений и мягкое прояснение критериев',
+            explanation: `Снимаем давление, даём клиенту право на паузу и выявляем единственный оставшийся барьер перед сделкой${ctxNote}.`
+          },
+          tone: {
+            label: 'Поддерживающая и уверенная',
+            advice: 'Мягкий темп речи, пауза после вопроса. Покажите, что вы на стороне клиента и не собираетесь дожимать вслепую.'
+          },
+          responses: [
+            {
+              format: 'Для звонка',
+              angle: 'Поиск главного вопроса',
+              text: `Конечно, такие решения не принимаются сгоряча. Чтобы у вас на руках была полная картина: на что в первую очередь будете смотреть при принятии решения — на сроки запуска, гарантии результата или условия оплаты?`
+            },
+            {
+              format: 'Для звонка',
+              angle: 'Помощь в аргументации для партнёра',
+              text: `Абсолютно поддерживаю. Когда будете обсуждать с коллегами, какой главный вопрос или сомнение у них возникнет первым делом? Давайте я сразу подготовлю по этому пункту факты и кейс.`
+            },
+            {
+              format: 'Для переписки',
+              angle: 'Лёгкий фоллоу-ап без давления',
+              text: `Конечно, берите время спокойно всё взвесить. Подскажите только один момент, чтобы я не присылал лишнего: какой критерий для вас сейчас решающий при выборе?`
+            },
+            {
+              format: 'Для переписки',
+              angle: 'Шпаргалка для принятия решения',
+              text: `Договорились! Чтобы вам было проще обсудить внутри команды, я могу скинуть 3 ключевых тезиса с цифрами окупаемости. Отправить сюда в чат?`
+            }
+          ],
+          nextStep: {
+            ask: 'Какой конкретный пункт вызывает наибольшие сомнения перед стартом?',
+            clarify: 'Кто ещё участвует в принятии решения и когда планируется обсуждение.',
+            offer: 'Зафиксировать короткий созвон на 10 минут через 2 дня, чтобы ответить на возникшие вопросы.'
+          },
+          miniScript: [
+            { speaker: 'Клиент', stage: 'Возражение', line: objection },
+            { speaker: 'Менеджер', stage: 'Снятие давления', line: 'Конечно, решение взвешенное. Подскажите, что именно хотелось бы дополнительно проверить перед стартом, чтобы чувствовать полную уверенность?' },
+            { speaker: 'Клиент', stage: 'Реакция', line: 'Хотим убедиться, что внедрение не затянется и команда быстро разберётся.' },
+            { speaker: 'Менеджер', stage: 'Дожим на шаг', line: 'Понял вас! Давайте я пришлю вам пошаговый план запуска на 1 страницу с реальным кейсом из вашей сферы, а в четверг в 15:00 созвонимся на 10 минут — договорились?' }
+          ]
+        };
+      }
+
+      if (lang === 'fr') {
+        return {
+          objectionType: isPrice ? '« Trop cher » / Objection budgétaire' : '« Besoin de réfléchir » / Report de décision',
+          emotionalState: 'Prudence rationnelle et crainte de prendre un risque sans garantie de retour',
+          strategy: {
+            name: isPrice ? 'Recadrage par le ROI et isolation du prix' : 'Déculpabilisation et clarification des critères',
+            explanation: `On déplace l’attention du coût immédiat vers la valeur générée et le vrai critère de décision${ctxNote}.`
+          },
+          tone: {
+            label: 'Calme et experte',
+            advice: 'Restez posé, sans vous justifier. Adoptez une posture de conseil qui aide le client à sécuriser sa décision.'
+          },
+          responses: [
+            {
+              format: 'Pour appel',
+              angle: 'Recadrage sur le ROI',
+              text: `Je comprends tout à fait que vous surveilliez l’investissement. Si l’on raisonne en retour sur investissement : quel gain de temps ou de chiffre d’affaires rendrait cette solution évidente pour vous dès les 60 premiers jours ?`
+            },
+            {
+              format: 'Pour appel',
+              angle: 'Isolation du vrai frein',
+              text: `Mettons le budget de côté une seconde : sur le plan purement opérationnel, est-ce que notre approche répond exactement à votre besoin prioritaire ?`
+            },
+            {
+              format: 'Pour message / chat',
+              angle: 'Question ouverte courte',
+              text: `C’est tout à fait légitime de prendre le temps de comparer. Pour vous aider au mieux, quel est le critère n°1 qui fera pencher la balance de votre côté ?`
+            },
+            {
+              format: 'Pour message / chat',
+              angle: 'Preuve par l’exemple',
+              text: `Nos clients dans votre secteur rentabilisent généralement cet investissement en moins de 6 semaines. Souhaitez-vous que je vous envoie un mini-chiffrage adapté à votre volume ?`
+            }
+          ],
+          nextStep: {
+            ask: 'Quel est l’élément précis qui vous fait encore hésiter aujourd’hui ?',
+            clarify: 'Qui valide la décision finale et quel est le calendrier souhaité.',
+            offer: 'Proposer un point rapide de 10 minutes sous 48h ou un chiffrage personnalisé.'
+          },
+          miniScript: [
+            { speaker: 'Client', stage: 'Objection', line: objection },
+            { speaker: 'Commercial', stage: 'Recadrage', line: 'Je comprends parfaitement. Si l’on met de côté cet aspect un instant, la solution couvre-t-elle bien votre enjeu principal ?' },
+            { speaker: 'Client', stage: 'Réaction', line: 'Oui sur le fond, mais nous voulons être sûrs de la rentabilité.' },
+            { speaker: 'Commercial', stage: 'Prochaine étape', line: 'Très clair. Je vous prépare une simulation chiffrée sur 1 page et on fait un point de 10 minutes jeudi à 14h pour la parcourir ensemble, ça vous va ?' }
+          ]
+        };
+      }
+
+      // English Demo Fallback
+      return {
+        objectionType: isPrice ? '"Too Expensive" / Budget Pushback' : '"Need to Think" / Stalling',
+        emotionalState: 'Cautious evaluation and fear of making an unproven commitment',
+        strategy: {
+          name: isPrice ? 'ROI Reframing & Price Isolation' : 'Pressure Release & Decision Criteria Discovery',
+          explanation: `Shift the conversation from upfront cost or hesitation to measurable business impact and the single remaining blocker${ctxNote}.`
+        },
+        tone: {
+          label: 'Calm & Consultative',
+          advice: 'Keep an unhurried, peer-level tone. Avoid defensive discounting; ask curious, diagnostic questions.'
+        },
+        responses: [
+          {
+            format: 'For Phone Call',
+            angle: 'ROI & Outcome Reframe',
+            text: `That is completely fair—every investment needs to earn its keep. Looking at the upside: what measurable result would you need to see in the first 60 days for this to easily pay for itself?`
+          },
+          {
+            format: 'For Phone Call',
+            angle: 'Isolating the Core Fit',
+            text: `If we put price and timing aside for just ten seconds—on capability alone, do you feel this solves the core bottleneck for your team?`
+          },
+          {
+            format: 'For Chat / Email',
+            angle: 'Low-Friction Clarifier',
+            text: `Makes total sense to weigh your options carefully. Just so I don’t send irrelevant info—what is the #1 factor you are comparing right now?`
+          },
+          {
+            format: 'For Chat / Email',
+            angle: 'Quick ROI Snapshot',
+            text: `Most teams we work with recoup the cost within 5–6 weeks through saved hours alone. Want me to send over a 3-bullet ROI breakdown tailored to your numbers?`
+          }
+        ],
+        nextStep: {
+          ask: 'What specific concern or metric needs to be validated before moving forward?',
+          clarify: 'Who else is involved in signing off and what their target timeline looks like.',
+          offer: 'Offer a 1-page ROI summary or a 10-minute follow-up slot in 2 days.'
+        },
+        miniScript: [
+          { speaker: 'Client', stage: 'Objection', line: objection },
+          { speaker: 'Sales Rep', stage: 'Reframe', line: 'Fair enough. Putting that aside for a moment, does the solution itself check all the boxes for your workflow?' },
+          { speaker: 'Client', stage: 'Reaction', line: 'Yes, the workflow fits, we just want to be certain about the return.' },
+          { speaker: 'Sales Rep', stage: 'Next Step Close', line: 'Got it. Let me send you a 1-page case breakdown with real numbers today, and let us do a quick 10-minute check-in on Thursday at 2 PM—does that work?' }
+        ]
+      };
+    }
+
+    // =========================================================================
+    // ОТРИСОВКА РЕЗУЛЬТАТОВ
+    // =========================================================================
+    function renderResults(data) {
+      const t = I18N[currentLang];
+      setLoading(false, false);
+
+      document.getElementById('res-objection-type').textContent = data.objectionType || '—';
+      document.getElementById('res-emotional-state').textContent = data.emotionalState || '—';
+      document.getElementById('res-strategy-title').textContent = data.strategy?.name || '—';
+      document.getElementById('res-strategy-desc').textContent = data.strategy?.explanation || '';
+      document.getElementById('res-tone-title').textContent = data.tone?.label || '—';
+      document.getElementById('res-tone-desc').textContent = data.tone?.advice || '';
+
+      const responsesList = document.getElementById('res-responses-list');
+      responsesList.innerHTML = '';
+
+      (data.responses || []).forEach((item, index) => {
+        const fmt = (item.format || '').toLowerCase();
+        const isCall = fmt.includes('звон') || fmt.includes('appel') || fmt.includes('call') || fmt.includes('phone');
+        const badgeClasses = isCall
+          ? 'bg-blue-50 text-blue-700 border-blue-200/80'
+          : 'bg-emerald-50 text-emerald-700 border-emerald-200/80';
+        const iconSvg = isCall
+          ? `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"></path></svg>`
+          : `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path></svg>`;
+
+        const card = document.createElement('div');
+        card.className = 'group rounded-xl border border-slate-200/90 bg-slate-50/50 hover:bg-white hover:border-blue-300/80 hover:shadow-sm p-4 transition-all';
+        card.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <div class="flex items-center gap-2">
+              <span class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-lg border ${badgeClasses}">
+                ${iconSvg}
+                ${escapeHtml(item.format || '')}
+              </span>
+              <span class="text-xs font-medium text-slate-500">
+                • ${escapeHtml(item.angle || `#${index + 1}`)}
+              </span>
+            </div>
+            <button
+              type="button"
+              class="copy-single-btn inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-blue-600 bg-white hover:bg-blue-50 border border-slate-200 hover:border-blue-200 px-2.5 py-1.5 rounded-lg transition-all active:scale-95"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
+              </svg>
+              <span>${escapeHtml(t.copySingle)}</span>
+            </button>
+          </div>
+          <p class="text-sm sm:text-[15px] text-slate-800 leading-relaxed select-all">
+            «${escapeHtml(item.text || '')}»
+          </p>
+        `;
+
+        card.querySelector('.copy-single-btn').addEventListener('click', () => {
+          copyToClipboard(item.text, t.toastCopiedSingle);
+        });
+
+        responsesList.appendChild(card);
+      });
+
+      document.getElementById('res-next-ask').textContent = data.nextStep?.ask || '—';
+      document.getElementById('res-next-clarify').textContent = data.nextStep?.clarify || '—';
+      document.getElementById('res-next-offer').textContent = data.nextStep?.offer || '—';
+
+      const miniScriptList = document.getElementById('res-miniscript-list');
+      miniScriptList.innerHTML = '';
+
+      (data.miniScript || []).forEach(turn => {
+        const spk = (turn.speaker || '').toLowerCase();
+        const isManager = spk.includes('менеджер') || spk.includes('commercial') || spk.includes('rep') || spk.includes('manager');
+        const row = document.createElement('div');
+        row.className = `flex flex-col ${isManager ? 'items-end' : 'items-start'}`;
+
+        const bubbleClasses = isManager
+          ? 'bg-blue-600 text-white rounded-2xl rounded-tr-sm shadow-sm'
+          : 'bg-slate-100 text-slate-800 border border-slate-200/80 rounded-2xl rounded-tl-sm';
+
+        const metaClasses = isManager
+          ? 'text-blue-600 justify-end'
+          : 'text-slate-500 justify-start';
+
+        row.innerHTML = `
+          <div class="flex items-center gap-1.5 text-[11px] font-semibold mb-1 px-1 ${metaClasses}">
+            <span>${escapeHtml(turn.speaker || '')}</span>
+            ${turn.stage ? `<span class="opacity-70 font-normal">(${escapeHtml(turn.stage)})</span>` : ''}
+          </div>
+          <div class="max-w-[92%] sm:max-w-[85%] px-4 py-3 text-sm leading-relaxed ${bubbleClasses}">
+            ${escapeHtml(turn.line || '')}
+          </div>
+        `;
+        miniScriptList.appendChild(row);
+      });
+
+      if (window.innerWidth < 1024) {
+        resultsContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+
+    // =========================================================================
+    // ИСТОРИЯ ЗАПРОСОВ ПО ЯЗЫКАМ (LOCALSTORAGE)
+    // =========================================================================
+    function loadHistory() {
+      try {
+        const raw = localStorage.getItem(HISTORY_KEY_PREFIX + currentLang);
+        historyItems = raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        historyItems = [];
+      }
+    }
+
+    function saveToHistory(entry) {
+      historyItems = historyItems.filter(
+        item => item.objection.toLowerCase() !== entry.objection.toLowerCase()
+      );
+      historyItems.unshift(entry);
+      if (historyItems.length > MAX_HISTORY_ITEMS) {
+        historyItems = historyItems.slice(0, MAX_HISTORY_ITEMS);
+      }
+      try {
+        localStorage.setItem(HISTORY_KEY_PREFIX + currentLang, JSON.stringify(historyItems));
+      } catch (e) {}
+      renderHistory();
+    }
+
+    function renderHistory() {
+      if (!historyItems.length) {
+        historySection.classList.add('hidden');
+        return;
+      }
+
+      historySection.classList.remove('hidden');
+      historyList.innerHTML = '';
+
+      historyItems.forEach(item => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'w-full text-left p-3 rounded-xl border border-slate-200/80 hover:border-blue-300 bg-slate-50/60 hover:bg-sky-50/40 transition-all group';
+        btn.innerHTML = `
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-white border border-slate-200 text-blue-700 truncate max-w-[75%]">
+              ${escapeHtml(item.analysis?.objectionType || '')}
+            </span>
+            <span class="text-[11px] text-slate-400 shrink-0">${escapeHtml(item.timestamp || '')}</span>
+          </div>
+          <p class="text-xs font-medium text-slate-700 group-hover:text-slate-900 line-clamp-2">
+            «${escapeHtml(item.objection)}»
+          </p>
+        `;
+
+        btn.addEventListener('click', () => {
+          objectionInput.value = item.objection;
+          contextInput.value = item.context || '';
+          updateInputControls();
+          hideError();
+
+          currentObjectionText = item.objection;
+          currentContextText = item.context || '';
+          currentAnalysisData = item.analysis;
+          demoResultPill.classList.toggle('hidden', !item.isDemo);
+          renderResults(item.analysis);
+        });
+
+        historyList.appendChild(btn);
+      });
+    }
+
+    // =========================================================================
+    // ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ UI И БУФЕРА ОБМЕНА
+    // =========================================================================
+    function setLoading(isLoading, keepEmptyOnError = false) {
+      const t = I18N[currentLang];
+      generateBtn.disabled = isLoading;
+      if (isLoading) {
+        btnIcon.classList.add('hidden');
+        btnSpinner.classList.remove('hidden');
+        btnText.textContent = t.generatingBtn;
+        emptyState.classList.add('hidden');
+        resultsContainer.classList.add('hidden');
+        loadingState.classList.remove('hidden');
+      } else {
+        btnIcon.classList.remove('hidden');
+        btnSpinner.classList.add('hidden');
+        btnText.textContent = t.generateBtn;
+        loadingState.classList.add('hidden');
+        if (keepEmptyOnError && !currentAnalysisData) {
+          emptyState.classList.remove('hidden');
+        } else if (currentAnalysisData) {
+          resultsContainer.classList.remove('hidden');
+        }
+      }
+    }
+
+    function showError(msg) {
+      errorText.textContent = msg;
+      errorBanner.classList.remove('hidden');
+    }
+
+    function hideError() {
+      errorBanner.classList.add('hidden');
+    }
+
+    function formatFullReportForClipboard(objection, context, data, lang) {
+      const t = I18N[lang];
+      const lines = [
+        t.reportHeader,
+        `${t.reportObj}: «${objection}»`,
+      ];
+      if (context) {
+        lines.push(`${t.reportCtx}: ${context}`);
+      }
+      lines.push(
+        ``,
+        t.reportSec1,
+        `• ${t.cardTypeLabel}: ${data.objectionType}`,
+        `• ${t.cardEmotionLabel}: ${data.emotionalState}`,
+        `• ${t.cardStrategyLabel}: ${data.strategy?.name} — ${data.strategy?.explanation}`,
+        `• ${t.cardToneLabel}: ${data.tone?.label} (${data.tone?.advice})`,
+        ``,
+        t.reportSec2
+      );
+
+      (data.responses || []).forEach((resp, idx) => {
+        lines.push(`${idx + 1}. [${resp.format} — ${resp.angle}]:\n«${resp.text}»\n`);
+      });
+
+      lines.push(
+        t.reportSec3,
+        `• ${t.nextAskLabel}: ${data.nextStep?.ask}`,
+        `• ${t.nextClarifyLabel}: ${data.nextStep?.clarify}`,
+        `• ${t.nextOfferLabel}: ${data.nextStep?.offer}`,
+        ``,
+        t.reportSec4
+      );
+
+      (data.miniScript || []).forEach(turn => {
+        lines.push(`${turn.speaker}: «${turn.line}»`);
+      });
+
+      return lines.join('\n');
+    }
+
+    function copyToClipboard(text, successMessage) {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.left = '-9999px';
+      textarea.style.top = '0';
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+
+      try {
+        if (document.execCommand('copy')) {
+          showToast(successMessage);
+        }
+      } catch (err) {
+        // Игнорируем ошибку
+      } finally {
+        document.body.removeChild(textarea);
+      }
+    }
+
+    let toastTimeout = null;
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toast-message');
+      toastMsg.textContent = message;
+
+      toast.classList.remove('translate-y-20', 'opacity-0');
+      toast.classList.add('translate-y-0', 'opacity-100');
+
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.remove('translate-y-0', 'opacity-100');
+        toast.classList.add('translate-y-20', 'opacity-0');
+      }, 2800);
+    }
+
+    function escapeHtml(str) {
+      if (typeof str !== 'string') return '';
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+  </script>
+</body>
+</html>
